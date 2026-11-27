@@ -1,0 +1,51 @@
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: oadp-wait-operator
+  namespace: openshift-adp
+  annotations:
+    argocd.argoproj.io/hook: Sync
+    argocd.argoproj.io/sync-wave: "-10"
+    argocd.argoproj.io/hook-delete-policy: BeforeHookCreation,HookSucceeded
+spec:
+  activeDeadlineSeconds: 1200
+  backoffLimit: 0
+  template:
+    spec:
+      serviceAccountName: oadp-readiness
+      restartPolicy: Never
+      securityContext:
+        runAsNonRoot: true
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: check
+          image: registry.redhat.io/openshift4/ose-cli-rhel9:v4.18
+          env:
+            - name: HOME
+              value: /tmp
+          command: [/bin/bash, -ec]
+          args:
+            - |
+                echo "Waiting for the subscribed CSV and DPA API"
+                while true; do
+                  csv=$(oc -n openshift-adp get subscriptions.operators.coreos.com redhat-oadp-operator -o jsonpath='{.status.installedCSV}' || true)
+                  if [[ -n "$csv" ]]; then
+                    phase=$(oc -n openshift-adp get clusterserviceversions.operators.coreos.com "$csv" -o jsonpath='{.status.phase}' || true)
+                    if [[ "$phase" == Succeeded ]] && oc get --raw /apis/oadp.openshift.io/v1alpha1 | grep -q '"dataprotectionapplications"'; then
+                      echo "$csv is ready"
+                      exit 0
+                    fi
+                  fi
+                  sleep 10
+                done
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop: [ALL]
+          resources:
+            requests:
+              cpu: 10m
+              memory: 48Mi
+            limits:
+              memory: 192Mi

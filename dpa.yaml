@@ -1,0 +1,33 @@
+apiVersion: oadp.openshift.io/v1alpha1
+kind: DataProtectionApplication
+metadata:
+  name: oadp
+  namespace: openshift-adp
+  annotations:
+    argocd.argoproj.io/sync-wave: "0"
+    argocd.argoproj.io/sync-options: SkipDryRunOnMissingResource=true
+spec:
+  backupImages: false
+  configuration:
+    velero:
+      defaultPlugins:
+        - openshift
+        - aws
+    nodeAgent:
+      enable: true
+      uploaderType: kopia
+  backupLocations:
+    - name: default
+      velero:
+        provider: aws
+        default: true
+        accessMode: ReadWrite
+        credential:
+          name: cloud-credentials
+          key: cloud
+        objectStorage:
+          bucket: replace-with-your-bucket
+          prefix: ocp418/velero
+        config:
+          region: us-east-1
+          profile: default
